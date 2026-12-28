@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: pagos-proveedores
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /salud
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_USERS
+        sync: false
