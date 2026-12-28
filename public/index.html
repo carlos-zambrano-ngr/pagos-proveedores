@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flujo de pagos a proveedores</title>
+<meta name="claude:search" content="Página con el flujo propuesto para registrar y dar seguimiento a pagos a proveedores. Muestra pasos, responsables, reglas, facturas de ejemplo y el modelo de tablas de la base de datos.">
+<style>
+:root{color-scheme:light;--bg:#fff;--card:#fff;--ink:#14152b;--mute:#5c5d72;--line:#e2e2e8;--accent:#1b1c46;--lila:#ccccff;--bad:#b3261e;--warn:#8a5600;--ok:#1d6b39}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Roboto,system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:28px 16px 48px}
+h1{font-size:28px;margin:0 0 6px;text-wrap:balance}h2{font-size:19px;margin:36px 0 10px}
+p{margin:0;color:var(--mute);max-width:65ch}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute)}tr:last-child td{border-bottom:0}.n{text-align:right;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<header class="top"><div class="logo">Pagos <b>Proveedores</b></div><input id="q" type="search" placeholder="Buscar en esta pantalla" aria-label="Buscar en esta pantalla"><div class="con"><span id="estado" role="status">Cargando datos…</span><button type="button" id="b_exportar">Exportar respaldo</button><button type="button" id="b_importar">Importar</button><input type="file" id="f_importar" accept=".json" hidden></div></header>
+<div class="shell"><aside><div id="rail"></div><nav id="nav"></nav></aside><main>
+<style>
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
+section[hidden]{display:none}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin:10px 0 14px}
+label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+.oc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:10px}
+.oc .form{border:0;padding:0;margin:10px 0}
+.oc ul{margin:0 0 8px;padding-left:18px}
+.com{display:flex;gap:8px}.com input{flex:1}
+</style>
+<section id="flujo">
+
+<style>
+ol{list-style:none;padding:0;margin:0;counter-reset:s}
+ol li{counter-increment:s;position:relative;padding:0 0 14px 46px}
+ol li::before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--card);display:grid;place-items:center;font-weight:600}
+ol li:not(:last-child)::after{content:"";position:absolute;left:14px;top:34px;bottom:4px;width:2px;background:var(--line)}
+ol li b{display:block}ol li span{color:var(--mute)}
+.st{font-size:12px;border:1px solid var(--accent);color:var(--accent);border-radius:99px;padding:0 8px;margin-left:6px;font-weight:400}
+</style>
+<h2>El flujo</h2>
+<ol>
+<li><b>Requerimiento, proyecto o incidencia con cotización</b><span>Área solicitante. Registra área, iniciativa, fecha, monto, forma de pago y OI o CECO.</span></li>
+<li><b>Orden de compra en SAP</b><span>Se crea una OC por requerimiento o una por hito, se anota el código SAP y se envía al proveedor. Estados: Pendiente de crear, Creada, Enviada.</span></li>
+<li><b>Conformidad de recepción</b><span>Área solicitante. Confirma que se recibió el bien o servicio. Por confirmar.</span></li>
+<li><b>Registro de la factura <i class="st">Recibida</i></b><span>Cuentas por pagar. Calcula la fecha de vencimiento.</span></li>
+<li><b>Revisión <i class="st">En revisión</i></b><span>Cuentas por pagar. Cruza factura, orden y conformidad. Si no coinciden, pasa a <i class="st">Observada</i> y vuelve al proveedor o al área.</span></li>
+<li><b>Aprobación <i class="st">Aprobada</i></b><span>Jefatura de Finanzas. Desde S/ 10,000 aprueba además la Gerencia.</span></li>
+<li><b>Programación <i class="st">Programada</i></b><span>Tesorería. Asigna la fecha de pago.</span></li>
+<li><b>Pago y constancia <i class="st">Pagada</i></b><span>Tesorería. Registra el número de operación y avisa al proveedor.</span></li>
+</ol>
+
+<h2>Reglas</h2>
+<div class="wrap"><table>
+<tr><th>Tema</th><th>Regla propuesta</th></tr>
+<tr><td>Plazo</td><td>Vencimiento = fecha de emisión + días de crédito del proveedor.</td></tr>
+<tr><td>Pagos parciales</td><td>Se permiten. La factura queda pagada cuando el saldo es cero.</td></tr>
+<tr><td>Detracciones y retenciones</td><td>Por definir con Contabilidad.</td></tr>
+<tr><td>Alerta</td><td>Por vencer cuando faltan 7 días o menos.</td></tr>
+</table></div>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:10px 0 14px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.tile strong{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+button{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:4px 14px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--card)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn);font-weight:600}.ok{color:var(--ok)}
+</style>
+</section>
+
+<section id="req" hidden>
+<h2>Nuevo requerimiento</h2>
+<form class="form" id="f">
+<fieldset><legend>Requerimiento</legend>
+<label>Tipo<select id="tipo"><option>Requerimiento</option><option>Proyecto</option><option>Incidencia</option></select></label>
+<label>Área<select id="area" required></select></label>
+<label>Iniciativa<input id="ini" required></label>
+</fieldset>
+<fieldset><legend>Proveedor y pago</legend>
+<label>Proveedor<select id="prov" required></select></label>
+<label>Fecha de cotización<input id="fecha" type="date" required></label>
+<label>Moneda<select id="mon"><option>PEN</option><option>USD</option></select></label>
+<label>Monto<input id="monto" type="number" min="0" step="0.01" required></label>
+<label>Forma de pago<select id="forma"><option>Crédito</option><option>Por hitos</option></select></label>
+<div id="hl" hidden>
+<label>Número de hitos<input id="nh" type="number" min="1" max="12" value="2"></label>
+<label>Órdenes de compra<select id="modo"><option value="unica">Una OC para todos los hitos</option><option value="porhito">Una OC por cada hito</option></select></label>
+<div id="hrows"></div></div>
+</fieldset>
+<fieldset><legend>Cargo y datos opcionales</legend>
+<label>Imputación<select id="imp"><option>OI</option><option>CECO</option></select></label>
+<label>Código<input id="cod" required></label>
+<label>N° de cotización (opcional)<input id="cot"></label>
+<label>Asunto del correo (opcional)<input id="correo"></label>
+<label>Fecha del correo (opcional)<input id="fcorreo" type="date"></label>
+</fieldset>
+<div class="acciones"><button type="submit" id="r_ok">Registrar</button> <button type="button" id="r_no" hidden>Cancelar</button></div>
+<p id="r_msg" role="alert"></p>
+</form>
+<div class="wrap"><table><thead><tr><th>ID</th><th>Iniciativa</th><th>Área</th><th>Proveedor</th><th>Fecha</th><th>Forma de pago</th><th>Cargo a</th><th class="n">Monto</th><th></th></tr></thead><tbody id="reqs"></tbody></table></div>
+</section>
+
+<section id="prv" hidden>
+<h2>Proveedores</h2>
+<form class="form" id="fp">
+<label>RUC<input id="p_ruc" inputmode="numeric" pattern="[0-9]{11}" title="11 dígitos" required></label>
+<label>Razón social<input id="p_nom" required></label>
+<label>Contacto<input id="p_con"></label>
+<label>Correo<input id="p_cor" type="email"></label>
+<label>Días de crédito<input id="p_dias" type="number" min="0" value="30" required></label>
+<label>Cuenta bancaria<input id="p_cta"></label>
+<label>&nbsp;<button id="p_ok">Registrar proveedor</button></label>
+<label>&nbsp;<button type="button" id="p_no" hidden>Cancelar</button></label>
+</form>
+<div class="wrap"><table><thead><tr><th>RUC</th><th>Razón social</th><th>Contacto</th><th class="n">Crédito</th><th>Cuenta</th><th></th></tr></thead><tbody id="provs"></tbody></table></div>
+</section>
+
+<section id="ars" hidden>
+<h2>Áreas</h2>
+<form class="form" id="fa">
+<label>Nombre del área<input id="a_nom" required></label>
+<label>Responsable<input id="a_res"></label>
+<label>&nbsp;<button id="a_ok">Registrar área</button></label>
+<label>&nbsp;<button type="button" id="a_no" hidden>Cancelar</button></label>
+</form>
+<div class="wrap"><table><thead><tr><th>Área</th><th>Responsable</th><th></th></tr></thead><tbody id="areas"></tbody></table></div>
+</section>
+
+<section id="ocs" hidden>
+<h2>Órdenes de compra</h2>
+<div class="form">
+<label>Área<select id="f_area"></select></label>
+<label>Proveedor<select id="f_prov"></select></label>
+<label>Estado de OC<select id="f_est"><option>Todas</option><option>Pendiente de crear</option><option>Parcial</option><option>Completa</option></select></label>
+<label>Iniciativa o ID<input id="f_txt" type="search"></label>
+</div>
+<div class="wrap"><table><thead><tr><th>Requerimiento</th><th>Área</th><th>Proveedor</th><th>Forma de pago</th><th>OC</th><th></th></tr></thead><tbody id="ocreqs"></tbody></table></div>
+<div id="oclist"></div>
+</section>
+
+<section id="pagoc" hidden>
+<h2>Pagos por OC</h2>
+<div class="form">
+<label>Área<select id="p_farea"></select></label>
+<label>Proveedor<select id="p_fprov"></select></label>
+<label>Estado de pago<select id="p_fest"><option>Todos</option><option>Pendiente</option><option>Pago parcial</option><option>Pagada</option></select></label>
+<label>OC, iniciativa o ID<input id="p_ftxt" type="search"></label>
+</div>
+<form class="form" id="fpg">
+<label>OC<select id="g_oc" required></select></label>
+<label>Fecha de pago<input id="g_fecha" type="date" required></label>
+<label>Monto<input id="g_monto" type="number" min="0.01" step="0.01" required></label>
+<label>Medio<select id="g_medio"><option>Transferencia</option><option>Cheque</option><option>Otro</option></select></label>
+<label>N° de operación<input id="g_op" required></label>
+<label>&nbsp;<button>Registrar pago</button></label>
+</form>
+<div class="wrap"><table><thead><tr><th>OC</th><th>Proveedor</th><th>Estado</th><th class="n">Monto OC</th><th class="n">Pagado</th><th class="n">Saldo</th><th></th></tr></thead><tbody id="saldos"></tbody></table></div>
+<h2>Pagos registrados</h2>
+<div class="wrap"><table><thead><tr><th>Fecha</th><th>OC</th><th>Medio</th><th>N° de operación</th><th class="n">Monto</th><th></th></tr></thead><tbody id="pgs"></tbody></table></div>
+</section>
+
+<section id="moni" hidden>
+<h2>Monitoreo de pagos</h2>
+<div class="tiles" id="m_tiles"></div>
+<div class="wrap"><table><thead><tr><th>Proveedor</th><th class="n">OC</th><th class="n">Monto en OC</th><th class="n">Pagado</th><th class="n">Saldo</th><th>Avance</th></tr></thead><tbody id="m_rows"></tbody></table></div>
+</section>
+
+<section id="pagos" hidden>
+<h2>Seguimiento de pagos</h2>
+<p>Ejemplo con corte al 23/12/2026. Importes en soles.</p>
+<div class="tiles" id="tiles"></div>
+<div class="bar" id="bar"></div>
+<div class="wrap"><table><thead><tr><th>Factura</th><th>Proveedor</th><th>Vence</th><th>Estado</th><th>Alerta</th><th class="n">Importe</th><th class="n">Saldo</th></tr></thead><tbody id="rows"></tbody></table></div>
+
+</section>
+
+<section id="bd" hidden>
+<h2>La base de datos</h2>
+<p>La información se guarda en una base de datos PostgreSQL en Supabase.</p>
+<p>Ocho tablas principales. Un requerimiento puede tener varias órdenes, una orden varios comentarios y facturas, y una factura varios pagos.</p>
+<div class="wrap" style="margin-top:10px"><table>
+<tr><th>Tabla</th><th>Clave</th><th>Se enlaza por</th><th>Campos</th></tr>
+<tr><td>Proveedores</td><td>proveedor_id</td><td>—</td><td>RUC, razón social, contacto, días de crédito, cuenta bancaria</td></tr>
+<tr><td>Áreas</td><td>area_id</td><td>—</td><td>nombre, responsable</td></tr>
+<tr><td>Requerimientos</td><td>req_id</td><td>proveedor_id, area_id</td><td>tipo, iniciativa, N° de cotización, asunto del correo (opcional), fecha del correo (opcional), fecha, moneda, monto, forma de pago, modo de OC, OI o CECO</td></tr>
+<tr><td>Hitos</td><td>hito_id</td><td>req_id</td><td>número, descripción, porcentaje</td></tr>
+<tr><td>Órdenes de compra</td><td>orden_id</td><td>req_id, hito_id (vacío si es para todos)</td><td>código SAP, estado, fecha de envío al proveedor</td></tr>
+<tr><td>Comentarios</td><td>comentario_id</td><td>orden_id</td><td>fecha, autor, texto</td></tr>
+<tr><td>Facturas</td><td>factura_id</td><td>orden_id</td><td>número, emisión, vencimiento, moneda, importe, estado</td></tr>
+<tr><td>Pagos</td><td>pago_id</td><td>orden_id</td><td>fecha, monto, medio, número de operación</td></tr>
+</table></div>
+</section>
+
+<style>
+body{background:#fff}
+.top{display:flex;align-items:center;gap:24px;padding:14px 20px;border-bottom:1px solid var(--line);box-shadow:0 2px 6px #0000000d;position:relative}
+.logo{font-weight:700;font-size:19px;color:var(--accent);white-space:nowrap}.logo b{background:var(--accent);color:#fff;border-radius:6px;padding:3px 8px}
+#q{flex:1;max-width:520px;margin:0 auto;padding:11px 14px;background:#fff}
+.shell{display:flex;align-items:stretch;min-height:calc(100vh - 70px)}
+aside{display:flex;flex:none;position:sticky;top:0;height:100vh;align-self:flex-start}
+.badge,td:first-child{white-space:nowrap}
+#rail{background:var(--accent);width:92px;display:flex;flex-direction:column;padding-top:8px}
+#rail button{border:0;border-radius:0;background:none;color:#fff;padding:14px 4px;display:grid;justify-items:center;gap:4px;font-size:12px}
+#rail button[aria-pressed="true"]{background:var(--lila);color:var(--accent)}
+#rail button:focus-visible{outline:2px solid var(--lila);outline-offset:-3px}
+#rail svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav#nav{background:var(--lila);width:210px;margin:0;padding:24px 18px;display:flex;flex-direction:column;flex-wrap:nowrap;gap:10px}
+nav#nav button{border:0;border-radius:6px;background:none;color:var(--accent);text-align:left;padding:11px 14px}
+nav#nav button[aria-pressed="true"]{background:var(--accent);color:#fff;font-weight:500}
+main{flex:1;min-width:0;max-width:none;margin:0;padding:20px 28px 48px}
+h1{font-size:20px}h2{margin-top:24px;font-weight:500}
+.wrap{border-width:1px 0;border-radius:0}
+th{background:#fafafa;color:var(--ink);font-size:14px;font-weight:500;padding:16px 12px}
+td{padding:16px 12px}
+input,select{background:#fff;padding:9px 11px;border-radius:8px}
+.form button,.com button{background:var(--accent);color:#fff;border-color:var(--accent);border-radius:8px;padding:9px 14px}
+#p_no,#a_no{background:#fff;color:var(--accent)}
+.badge,.st{display:inline-block;border:0;border-radius:5px;padding:2px 9px;font-style:normal;font-size:13px;font-weight:500;background:var(--lila);color:var(--accent)}
+.st.azul,.badge.azul{background:#59a9ff;color:#071a33}.st.naranja,.badge.naranja{background:#e89c0c;color:#201500}
+.badge.rojo{background:#ffd9d4;color:#8c1d15}
+@media (max-width:760px){.shell{flex-direction:column}aside{flex-direction:column;height:auto;align-self:stretch;position:static}#rail{width:auto;flex-direction:row;overflow-x:auto;padding:0}#rail button{flex:1;min-width:76px}
+nav#nav{width:auto;flex-direction:row;overflow-x:auto;padding:10px}nav#nav button{white-space:nowrap}main{padding:16px}.top{flex-wrap:wrap}}
+
+:root{--accent:#1100cf;--lila:#e0e3ed;--ink:#17172b;--bad:#c4180f;--amarillo:#ffb500;--rojo:#ff362e;--rosa:#fa96f5}
+.top{background:var(--accent);border:0}.logo{color:#fff}.logo b{background:var(--amarillo);color:var(--accent);border-radius:99px;padding:4px 12px}
+#q{border:0}
+#rail button[aria-pressed="true"]{background:var(--amarillo);color:var(--accent);font-weight:700}
+#rail button:focus-visible{outline-color:var(--amarillo)}.top #q:focus-visible{outline:3px solid var(--amarillo)}
+h1,h2{color:var(--accent)}ol li::before{background:var(--accent);color:#fff}
+.bar button[aria-pressed="true"]{background:var(--amarillo);border-color:var(--amarillo);color:var(--accent);font-weight:700}
+.form button,.com button{border-radius:99px;font-weight:500}
+.badge,.st{background:var(--lila);color:var(--accent)}
+.st.azul,.badge.azul{background:var(--accent);color:#fff}
+.st.naranja,.badge.naranja{background:var(--amarillo);color:#17172b}
+.badge.rojo{background:var(--rojo);color:#17172b}
+ol li .st{background:var(--rosa);color:#17172b}
+[hidden]{display:none!important}
+#hl,#r_msg{grid-column:1/-1}#hl{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+#hrows{grid-column:1/-1;display:grid;gap:8px}.hr{display:grid;grid-template-columns:1fr 110px;gap:8px}#r_msg{color:var(--bad);margin:0}#r_msg:empty{display:none}
+td button{background:#fff;color:var(--accent)}
+tr.elegido{background:var(--lila)}
+.msg{margin:6px 0 0;font-size:13px}.msg:empty{display:none}.com{flex-wrap:wrap}.com input{min-width:200px}
+li[data-j]{margin-bottom:6px}li[data-j] button{border:0;background:none;color:var(--accent);text-decoration:underline;padding:0 4px;font-size:13px}li[data-j] input{min-width:240px;max-width:100%;padding:4px 8px}
+#rail{width:104px}#rail button{text-align:center;line-height:1.25}progress{accent-color:var(--accent);width:90px}
+#f{display:block;padding:4px 18px 18px}
+#f fieldset{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;border:0;border-bottom:1px solid var(--line);margin:0;padding:12px 0 18px;min-width:0}
+#f legend{float:left;width:100%;grid-column:1/-1;padding:0;font-weight:500;color:var(--accent)}
+#f .acciones{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}#f .acciones button{min-width:160px}
+main h2:first-child{margin-top:0}
+.con{display:flex;align-items:center;gap:8px;color:#fff;font-size:13px;margin-left:auto;flex-wrap:wrap}.con .mal{background:var(--amarillo);color:#17172b;padding:4px 8px;border-radius:6px;max-width:420px}main[inert]{opacity:.45}
+</style>
+<script>
+const data=[];
+const hoy=Date.parse("2026-12-23");
+const soles=v=>"S/ "+v.toLocaleString("en-US",{minimumFractionDigits:2});
+const alerta=r=>{if(!r[5])return["ok","Al día"];const d=Math.round((Date.parse(r[2])-hoy)/864e5);return d<0?["bad","Vencida"]:d<=7?["warn","Por vencer"]:["","En plazo"]};
+const sum=a=>a.reduce((s,r)=>s+r[5],0);
+document.getElementById("tiles").innerHTML=[["Saldo pendiente",sum(data),""],["Vencido",sum(data.filter(r=>alerta(r)[1]=="Vencida")),"bad"],["Por vencer en 7 días",sum(data.filter(r=>alerta(r)[1]=="Por vencer")),"warn"]].map(t=>`<div class="tile">${t[0]}<strong class="${t[2]}">${soles(t[1])}</strong></div>`).join("");
+function draw(f){
+document.getElementById("rows").innerHTML=data.filter(r=>f=="Todas"||alerta(r)[1]==f).map(r=>{const a=alerta(r);return`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2].split("-").reverse().join("/")}</td><td><span class="badge">${r[3]}</span></td><td><span class="badge ${{bad:"rojo",warn:"naranja",ok:"azul"}[a[0]]||""}">${a[1]}</span></td><td class="n">${soles(r[4])}</td><td class="n">${soles(r[5])}</td></tr>`}).join("");
+document.querySelectorAll("#bar button").forEach(b=>b.setAttribute("aria-pressed",b.textContent==f))}
+["Todas","Vencida","Por vencer","En plazo","Al día"].forEach(f=>{const b=document.createElement("button");b.textContent=f;b.onclick=()=>draw(f);document.getElementById("bar").append(b)});
+draw("Todas");
+
+const KEY="flujo-pagos-v2";
+let db={reqs:[],ocs:[],pagos:[],provs:[],areas:[]};
+const NOM=["Distribuidora Ejemplo Norte","Servicios Demo Andinos","Logística Ficticia del Sur"];
+db.provs=db.provs||NOM.map((n,i)=>({id:"PRV-00"+(i+1),ruc:"2000000000"+(i+1),nom:n,con:"",cor:"",dias:30,cta:""}));
+db.areas=db.areas||["Sistemas","Operaciones","Marketing"].map((n,i)=>({id:"AR-00"+(i+1),nom:n,res:""}));
+const nuevo=(l,p)=>p+String(l.length+1).padStart(3,"0");
+const ref=(l,v,p,extra)=>{let x=l.find(y=>y.id==v)||l.find(y=>y.nom.toLowerCase()==v.toLowerCase());if(!x){x={id:nuevo(l,p),nom:v,...extra};l.push(x)}return x.id};
+db.reqs.forEach(r=>{r.prov=ref(db.provs,r.prov,"PRV-",{ruc:"",con:"",cor:"",dias:30,cta:""});r.area=ref(db.areas,r.area,"AR-",{res:""});if(r.forma!="Por hitos")r.forma="Crédito";if(r.forma=="Por hitos"&&!r.lista)r.lista=r.id=="REQ-001"&&!r.hitos?[{d:"Diseño",p:30},{d:"Desarrollo",p:40},{d:"Puesta en producción",p:30}]:r.hitos?[{d:r.hitos,p:100}]:[{d:"Hito 1",p:50},{d:"Hito 2",p:50}];delete r.hitos;r.lista=r.lista||[];r.modo=r.modo||"unica"});
+const pn=id=>db.provs.find(x=>x.id==id)||{nom:"",dias:0};
+const an=id=>(db.areas.find(x=>x.id==id)||{nom:""}).nom;
+const $=i=>document.getElementById(i);
+let save=()=>{};
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=d=>d.split("-").reverse().join("/");
+const money=r=>(r.mon=="USD"?"US$ ":"S/ ")+Number(r.monto).toLocaleString("en-US",{minimumFractionDigits:2});
+const hoyTxt=()=>new Date().toLocaleDateString("es-PE");
+const estado=o=>!o.sap?"Pendiente de crear":o.envio?"Enviada":"Creada, por enviar";
+let filtro="Todas";
+function reqs(){$("reqs").innerHTML=db.reqs.map(r=>`<tr><td>${r.id}</td><td>${esc(r.ini)}<br><small>${r.tipo} · ${esc(r.cot)}</small><br><small>${esc(txtCorreo(r))}</small></td><td>${esc(an(r.area))}</td><td>${esc(pn(r.prov).nom)}</td><td>${fmt(r.fecha)}</td><td>${r.forma=="Crédito"?"Crédito "+pn(r.prov).dias+" días":r.lista.length+" hitos<br><small>"+(r.modo=="porhito"?"Una OC por hito":"Una OC para todos")+"</small>"}</td><td>${r.imp}: ${esc(r.cod)}</td><td class="n">${money(r)}</td><td><button data-id="${r.id}">Editar</button></td></tr>`).join("")||'<tr><td colspan="9">Todavía no hay requerimientos.</td></tr>'}
+let sel=null;
+db.ocs=db.ocs.filter(o=>o.sap||o.com.length);
+db.pagos=db.pagos||[];
+db.reqs.forEach(r=>{r.correo=r.correo||"";r.fcorreo=r.fcorreo||""});
+const txtCorreo=r=>r.correo||r.fcorreo?"Correo: "+[r.correo,r.fcorreo&&fmt(r.fcorreo)].filter(Boolean).join(" · "):"";
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+db.ocs.forEach(o=>o.id=o.id||uid());
+const cupos=r=>r.forma=="Por hitos"&&r.modo=="porhito"?r.lista.map((_,i)=>i):[null];
+const deReq=r=>db.ocs.filter(o=>o.req==r.id);
+const hechas=r=>deReq(r).filter(o=>o.sap).length;
+const avance=r=>!hechas(r)?"Pendiente de crear":hechas(r)<cupos(r).length?"Parcial":"Completa";
+const nomHito=(r,h)=>h==null?(r.forma=="Por hitos"?"Todos los hitos":"Total del requerimiento"):"Hito "+(h+1)+" de "+r.lista.length+": "+r.lista[h].d+" ("+r.lista[h].p+"%)";
+const monto=(r,h)=>money(h==null?r:{mon:r.mon,monto:r.monto*r.lista[h].p/100});
+const modoTxt=r=>r.forma!="Por hitos"?"Crédito · 1 OC":r.lista.length+" hitos · "+(r.modo=="porhito"?"una OC por hito":"una sola OC");
+function ocs(){
+for(const[id,l]of[["f_area",db.areas],["f_prov",db.provs]]){const v=$(id).value;$(id).innerHTML='<option value="">Todos</option>'+l.map(x=>`<option value="${x.id}">${esc(x.nom)}</option>`).join("");$(id).value=v}
+const t=$("f_txt").value.toLowerCase(),est=$("f_est").value;
+const l=db.reqs.filter(r=>(!$("f_area").value||r.area==$("f_area").value)&&(!$("f_prov").value||r.prov==$("f_prov").value)&&(est=="Todas"||avance(r)==est)&&(r.id+" "+r.ini).toLowerCase().includes(t));
+if(!l.some(r=>r.id==sel))sel=null;
+$("ocreqs").innerHTML=l.map(r=>`<tr class="${r.id==sel?"elegido":""}"><td><b>${r.id}</b><br>${esc(r.ini)}</td><td>${esc(an(r.area))}</td><td>${esc(pn(r.prov).nom)}</td><td>${modoTxt(r)}</td><td><span class="badge ${{"Completa":"azul","Pendiente de crear":"naranja"}[avance(r)]||""}">${avance(r)} ${hechas(r)}/${cupos(r).length}</span></td><td><button data-id="${r.id}" aria-pressed="${r.id==sel}">${r.id==sel?"Elegido":"Elegir"}</button></td></tr>`).join("")||'<tr><td colspan="6">No hay requerimientos con esos filtros.</td></tr>';
+detalle();pagosOC()}
+const total=o=>{const r=db.reqs.find(x=>x.id==o.req);return Math.round((o.hito==null?+r.monto:r.monto*r.lista[o.hito].p/100)*100)/100};
+const pagado=o=>Math.round(db.pagos.filter(g=>g.oc==o.id).reduce((t,g)=>t+g.monto,0)*100)/100;
+const saldo=o=>Math.round((total(o)-pagado(o))*100)/100;
+const fmtM=(r,v)=>money({mon:r.mon,monto:v});
+let porBorrar=null;
+const estPago=o=>saldo(o)<=0?"Pagada":pagado(o)?"Pago parcial":"Pendiente";
+function pagosOC(){
+for(const[id,x]of[["p_farea",db.areas],["p_fprov",db.provs]]){const a=$(id).value;$(id).innerHTML='<option value="">Todos</option>'+x.map(y=>`<option value="${y.id}">${esc(y.nom)}</option>`).join("");$(id).value=a}
+const t=$("p_ftxt").value.toLowerCase(),est=$("p_fest").value;
+const l=db.ocs.filter(o=>o.sap).map(o=>[o,db.reqs.find(x=>x.id==o.req)]).filter(([o,r])=>(!$("p_farea").value||r.area==$("p_farea").value)&&(!$("p_fprov").value||r.prov==$("p_fprov").value)&&(est=="Todos"||estPago(o)==est)&&(o.sap+" "+r.id+" "+r.ini).toLowerCase().includes(t)),v=$("g_oc").value;
+$("g_oc").innerHTML='<option value="">Elegir…</option>'+l.filter(([o])=>saldo(o)>0).map(([o,r])=>`<option value="${o.id}">${esc(o.sap)} · ${esc(pn(r.prov).nom)} · saldo ${fmtM(r,saldo(o))}</option>`).join("");$("g_oc").value=v;if($("g_oc").selectedIndex<0||(v&&!$("g_oc").value)){$("g_oc").value="";$("g_monto").value=""}
+$("saldos").innerHTML=l.map(([o,r])=>{const p=pagado(o),e=saldo(o)<=0?["Pagada","azul"]:p?["Pago parcial",""]:["Pendiente","naranja"];return`<tr><td><b>${esc(o.sap)}</b><br><small>${r.id} · ${esc(nomHito(r,o.hito))}</small></td><td>${esc(pn(r.prov).nom)}</td><td><span class="badge ${e[1]}">${e[0]}</span></td><td class="n">${fmtM(r,total(o))}</td><td class="n">${fmtM(r,p)}</td><td class="n">${fmtM(r,saldo(o))}</td><td>${saldo(o)>0?`<button type="button" data-id="${o.id}">Elegir</button>`:""}</td></tr>`}).join("")||'<tr><td colspan="7">No hay OC con código SAP para esos filtros.</td></tr>';
+monitoreo();
+const vis=new Set(l.map(([o])=>o.id));
+$("pgs").innerHTML=db.pagos.filter(g=>vis.has(g.oc)).map(g=>{const o=db.ocs.find(x=>x.id==g.oc),r=db.reqs.find(x=>x.id==o.req);return`<tr><td>${fmt(g.fecha)}</td><td>${esc(o.sap)}</td><td>${g.medio}</td><td>${esc(g.op)}</td><td class="n">${fmtM(r,g.monto)}</td><td><button type="button" data-id="${g.id}">${porBorrar==g.id?"Confirmar eliminación":"Eliminar"}</button></td></tr>`}).join("")||'<tr><td colspan="6">No hay pagos registrados para esos filtros.</td></tr>'}
+["p_farea","p_fprov","p_fest"].forEach(id=>$(id).onchange=pagosOC);$("p_ftxt").oninput=pagosOC;
+$("saldos").onclick=e=>{const b=e.target.closest("button");if(!b)return;$("g_oc").value=b.dataset.id;$("g_oc").onchange();$("g_fecha").focus();$("fpg").scrollIntoView({block:"nearest"})};
+function monitoreo(){
+const g={};db.ocs.filter(o=>o.sap).forEach(o=>{const r=db.reqs.find(x=>x.id==o.req),k=r.prov+"|"+r.mon,x=g[k]=g[k]||{prov:r.prov,mon:r.mon,n:0,t:0,p:0};x.n++;x.t+=total(o);x.p+=pagado(o)});
+const l=Object.values(g),m=(c,v)=>money({mon:c,monto:v});
+$("m_tiles").innerHTML=[...new Set(l.map(x=>x.mon))].flatMap(c=>{const f=l.filter(x=>x.mon==c),t=f.reduce((a,x)=>a+x.t,0),p=f.reduce((a,x)=>a+x.p,0);return[["Monto en OC",t],["Pagado",p],["Saldo pendiente",t-p]].map(([n,v])=>`<div class="tile">${n} (${c})<strong>${m(c,v)}</strong></div>`)}).join("");
+$("m_rows").innerHTML=l.map(x=>{const a=Math.round(x.p/x.t*100)||0;return`<tr><td>${esc(pn(x.prov).nom)}</td><td class="n">${x.n}</td><td class="n">${m(x.mon,x.t)}</td><td class="n">${m(x.mon,x.p)}</td><td class="n">${m(x.mon,x.t-x.p)}</td><td><progress max="100" value="${a}" aria-label="Avance de pago"></progress> ${a}%</td></tr>`}).join("")||'<tr><td colspan="6">Aún no hay OC con código SAP.</td></tr>'}
+$("g_oc").onchange=()=>{const o=db.ocs.find(x=>x.id==$("g_oc").value);$("g_monto").value=o?saldo(o):""};
+$("fpg").onsubmit=e=>{e.preventDefault();const o=db.ocs.find(x=>x.id==$("g_oc").value),m=Math.round(+$("g_monto").value*100)/100,op=$("g_op").value.trim();
+if(!o||!op||!(m>0))return;if(m>saldo(o))return alertar($("g_monto"),"El monto supera el saldo de la OC");
+db.pagos.push({id:uid(),oc:o.id,fecha:$("g_fecha").value,monto:m,medio:$("g_medio").value,op});save();e.target.reset();redibujar()};
+$("pgs").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(porBorrar==b.dataset.id){db.pagos=db.pagos.filter(g=>g.id!=porBorrar);porBorrar=null;save();redibujar()}else{porBorrar=b.dataset.id;pagosOC()}};
+function detalle(){
+const r=db.reqs.find(x=>x.id==sel);
+if(!r){$("oclist").innerHTML="<h2>Elige un requerimiento para ver sus OC</h2>";return}
+const hay=deReq(r).sort((a,b)=>(a.hito??0)-(b.hito??0)),libres=cupos(r).filter(h=>!hay.some(o=>(o.hito??null)===h));
+$("oclist").innerHTML=`<h2>${r.id} · ${esc(r.ini)}</h2><p>${modoTxt(r)} · ${money(r)}${txtCorreo(r)?"<br>"+esc(txtCorreo(r)):""}${r.forma=="Por hitos"&&r.modo!="porhito"?"<br>Hitos: "+r.lista.map(h=>esc(h.d)+" ("+h.p+"%)").join(", "):""}</p>`
++hay.map(o=>{const i=db.ocs.indexOf(o),e=!o.sap?"Sin código SAP":o.envio?"Enviada":"Por enviar";
+return`<div class="oc"><b>${esc(nomHito(r,o.hito))}</b> <i class="st ${o.envio?"azul":""}">${e}</i><br><span>${monto(r,o.hito)} · Pagado: ${fmtM(r,pagado(o))}</span>
+<div class="form"><label>Código SAP<input id="sap${i}" data-i="${i}" data-k="sap" value="${esc(o.sap)}"></label><label>Fecha de envío al proveedor<input type="date" id="env${i}" data-i="${i}" data-k="envio" value="${o.envio}" ${o.sap?"":"disabled"}></label></div>
+<ul id="ul${i}">${lista(i)}</ul>
+<form class="com" data-i="${i}"><input id="com${i}" aria-label="Comentario" placeholder="Escribe un comentario"><button>Agregar comentario</button><button type="button" data-g="${i}">Grabar</button></form><p class="msg" id="msg${i}" role="status"></p></div>`}).join("")
++(libres.length?`<div class="oc"><b>Agregar OC</b><form class="form" id="alta">
+<label>Corresponde a<select id="n_hito">${libres.map(h=>`<option value="${h??""}">${esc(nomHito(r,h))} · ${monto(r,h)}</option>`).join("")}</select></label>
+<label>Código SAP<input id="n_sap" required></label>
+<label>Comentario (opcional)<input id="n_com"></label>
+<label>&nbsp;<button>Agregar OC</button></label></form><p id="n_msg" role="alert"></p></div>`:'<p style="margin-top:12px">Este requerimiento ya tiene todas sus OC.</p>')}
+const repetido=(c,o)=>db.ocs.some(x=>x!==o&&x.sap==c);
+["f_area","f_prov","f_est"].forEach(id=>$(id).onchange=()=>redibujar());$("f_txt").oninput=()=>redibujar();
+$("ocreqs").onclick=e=>{const b=e.target.closest("button");if(b){sel=b.dataset.id;ocs();$("oclist").scrollIntoView({block:"nearest",behavior:"smooth"})}};
+// Lo escrito en código y fecha se mantiene al redibujar, hasta pulsar Grabar
+function redibujar(menos){const p=[...document.querySelectorAll("#oclist [data-k]")].filter(c=>c.value!=c.defaultValue&&c.dataset.i!=menos).map(c=>[c.id,c.value]);ocs();p.forEach(([id,v])=>{const c=$(id);if(c){c.value=v;if(id.startsWith("sap"))$("env"+c.dataset.i).disabled=!v.trim()}})}
+$("oclist").oninput=e=>{const t=e.target;if(t.dataset.k=="sap")$("env"+t.dataset.i).disabled=!t.value.trim();if(t.dataset.k)$("msg"+t.dataset.i).textContent="Cambios sin grabar"};
+$("oclist").onclick=e=>{const b=e.target.closest("button[data-g]");if(!b)return;const i=b.dataset.g,o=db.ocs[i],c=$("sap"+i).value.trim(),n=$("com"+i).value.trim();
+if(c&&repetido(c,o))return alertar($("sap"+i),"Ese código SAP ya está en otra OC");
+if(!c&&db.pagos.some(g=>g.oc==o.id))return alertar($("sap"+i),"Esta OC tiene pagos: no puede quedar sin código");
+o.sap=c;o.envio=c?$("env"+i).value:"";if(n)o.com.push(hoyTxt()+": "+n);save();redibujar(i);$("msg"+i).textContent="Grabado"};
+function alertar(i,m){i.setCustomValidity(m);i.reportValidity();setTimeout(()=>i.setCustomValidity(""),2000)}
+$("oclist").onsubmit=e=>{e.preventDefault();
+if(e.target.id=="alta"){const c=$("n_sap").value.trim();if(!c)return;if(repetido(c))return alertar($("n_sap"),"Ese código SAP ya está en otra OC");
+const h=$("n_hito").value,n=$("n_com").value.trim();db.ocs.push({id:uid(),req:sel,hito:h===""?null:+h,sap:c,envio:"",com:n?[hoyTxt()+": "+n]:[]});save();redibujar();return}
+const i=e.target.dataset.i,v=$("com"+i).value.trim();if(!v)return;db.ocs[i].com.push(hoyTxt()+": "+v);save();redibujar()};
+function lista(i){return db.ocs[i].com.map((c,j)=>`<li data-i="${i}" data-j="${j}"><span>${esc(c)}</span> <button type="button" data-a="editar">Editar</button> <button type="button" data-a="borrar">Eliminar</button></li>`).join("")}
+$("oclist").addEventListener("click",e=>{const b=e.target.closest("button[data-a]");if(!b)return;
+const li=b.closest("li"),{i,j}=li.dataset,o=db.ocs[i],a=b.dataset.a,[,fecha="",texto=o.com[j]]=o.com[j].match(/^(\d+\/\d+\/\d+: )([\s\S]*)$/)||[];
+const pintar=()=>$("ul"+i).innerHTML=lista(i);
+if(a=="editar"){pintar();const n=$("ul"+i).children[j];n.innerHTML=`<span>${esc(fecha)}</span><input aria-label="Editar comentario" id="ed${i}" value="${esc(texto)}"> <button type="button" data-a="guardar">Guardar</button> <button type="button" data-a="cancelar">Cancelar</button>`;$("ed"+i).focus()}
+else if(a=="borrar"){pintar();$("ul"+i).children[j].innerHTML=`<span>¿Eliminar "${esc(o.com[j])}"?</span> <button type="button" data-a="si">Sí, eliminar</button> <button type="button" data-a="cancelar">Cancelar</button>`}
+else if(a=="guardar"){const v=$("ed"+i).value.trim();if(!v)return alertar($("ed"+i),"Escribe el comentario o usa Eliminar");o.com[j]=fecha+v;save();pintar()}
+else{if(a=="si"){o.com.splice(j,1);save()}pintar()}});
+const campos=["tipo","area","ini","prov","cot","correo","fcorreo","fecha","mon","monto","forma","imp","cod"];
+let editReq=null;
+const leer=()=>[...document.querySelectorAll(".hr")].map(f=>({d:f.children[0].value.trim(),p:+f.children[1].value}));
+function filas(lista){const n=Math.min(12,Math.max(1,parseInt($("nh").value)||1)),ant=lista||leer(),igual=!lista&&ant.length!=n,base=Math.floor(10000/n)/100;
+$("hrows").innerHTML=Array.from({length:n},(_,i)=>{const h=ant[i]||{d:"Hito "+(i+1),p:base},p=igual||!ant[i]?(i==n-1?+(100-base*(n-1)).toFixed(2):base):h.p;return`<div class="hr"><input id="hd${i}" aria-label="Descripción del hito ${i+1}" value="${esc(h.d)}"><input id="hp${i}" aria-label="Porcentaje del hito ${i+1}" type="number" min="0" max="100" step="0.01" value="${p}"></div>`}).join("")}
+function finReq(){editReq=null;$("f").reset();$("hrows").innerHTML="";$("r_msg").textContent="";$("r_ok").textContent="Registrar";$("r_no").hidden=true}
+$("nh").oninput=()=>filas();
+$("r_no").onclick=()=>{finReq();hl()};
+$("reqs").onclick=e=>{const b=e.target.closest("button");if(!b)return;finReq();const r=db.reqs.find(x=>x.id==b.dataset.id);editReq=r.id;campos.forEach(k=>$(k).value=r[k]);
+if(r.forma=="Por hitos"){$("nh").value=r.lista.length;$("modo").value=r.modo;filas(r.lista)}hl();$("r_ok").textContent="Guardar "+r.id;$("r_no").hidden=false;$("f").scrollIntoView({block:"nearest"})};
+$("f").onsubmit=e=>{e.preventDefault();const r={id:editReq||nuevo(db.reqs,"REQ-")};campos.forEach(k=>r[k]=$(k).value.trim());
+const porh=r.forma=="Por hitos";r.lista=porh?leer():[];r.modo=porh?$("modo").value:"unica";
+if(porh&&(r.lista.some(h=>!h.d||!(h.p>0))||Math.abs(r.lista.reduce((t,h)=>t+h.p,0)-100)>.001)){$("r_msg").textContent="Cada hito necesita descripción y porcentaje, y los porcentajes deben sumar 100.";return}
+const quiero=r.modo=="porhito"?r.lista.map((_,i)=>i):[null],hay=db.ocs.filter(o=>o.req==r.id);
+const lleno=o=>o.sap||o.com.length||db.pagos.some(g=>g.oc==o.id),fuera=hay.filter(o=>!quiero.includes(o.hito??null)&&lleno(o)),dest=hay.find(o=>(o.hito??null)===quiero[0]);
+if(fuera.length==1&&!(dest&&lleno(dest))){if(dest)hay.splice(hay.indexOf(dest),1);fuera[0].hito=quiero[0]}else if(fuera.length){$("r_msg").textContent="No se puede cambiar: se quitaría una OC que ya tiene código SAP o comentarios.";return}
+db.ocs=db.ocs.filter(o=>o.req!=r.id).concat(hay.filter(o=>quiero.includes(o.hito??null)));
+const i=db.reqs.findIndex(x=>x.id==r.id);if(i<0)db.reqs.push(r);else db.reqs[i]=r;save();finReq();hl();reqs();ocs()};
+const ico={reg:'<path d="M6 2h9l4 4v16H6zM9 11h7M9 15h7"/>',oc:'<path d="M3 4h3l2 11h10l2-8H7M9 20h.01M17 20h.01"/>',pag:'<path d="M3 6h18v12H3zM3 10h18M7 15h4"/>',mon:'<path d="M4 3v18h17M9 17v-5M13 17V8M17 17v-8"/>',mae:'<path d="M4 9l2-5h12l2 5zM5 10v10h14V10M10 20v-5h4v5"/>',dat:'<path d="M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"/>'};
+const menu=[["reg","Registro",[["req","Requerimientos"]]],["oc","Órdenes de compra",[["ocs","Órdenes de compra"]]],["pag","Pagos por OC",[["pagoc","Pagos por OC"]]],["mon","Monitoreo de pagos",[["moni","Monitoreo de pagos"]]],["mae","Maestro",[["prv","Proveedores"],["ars","Áreas"]]],["dat","Datos",[["bd","Base de datos"],["flujo","Flujo y reglas"]]]];
+const tabs=menu.flatMap(g=>g[2]);
+$("rail").innerHTML=menu.map(g=>`<button data-t="${g[2][0][0]}" data-g="${g[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${ico[g[0]]}</svg>${g[1]}</button>`).join("");
+function buscar(){const q=$("q").value.toLowerCase();document.querySelectorAll("main section:not([hidden]) tbody tr, .oc").forEach(e=>{if(!e.querySelector("th"))e.style.display=e.textContent.toLowerCase().includes(q)?"":"none"})}
+function show(id){if(!tabs.some(t=>t[0]==id))id="req";const g=menu.find(g=>g[2].some(t=>t[0]==id));
+$("nav").innerHTML=g[2].map(t=>`<button data-t="${t[0]}" aria-pressed="${t[0]==id}">${t[1]}</button>`).join("");
+$("nav").hidden=g[2].length<2;tabs.forEach(t=>$(t[0]).hidden=t[0]!=id);document.querySelectorAll("#rail button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.g==g[0]));buscar();scrollTo(0,0);requestAnimationFrame(()=>scrollTo(0,0))}
+function refrescar(){$("q").value="";$("p_no").click();$("a_no").click();finReq();hl();$("fpg").reset();porBorrar=null;["p_farea","p_fprov","p_ftxt"].forEach(k=>$(k).value="");$("p_fest").value="Todos";sel=null;["f_area","f_prov","f_txt"].forEach(k=>$(k).value="");$("f_est").value="Todas";draw("Todas");todo()}
+const ir=e=>{const b=e.target.closest("button");if(b){const id=b.dataset.t;refrescar();location.hash=id;show(id)}};
+$("nav").onclick=ir;$("rail").onclick=ir;$("q").oninput=buscar;
+new MutationObserver(buscar).observe(document.querySelector("main"),{childList:true,subtree:true});
+addEventListener("hashchange",()=>show(location.hash.slice(1)));
+const hl=()=>{const v=$("forma").value=="Por hitos";$("hl").hidden=!v;if(v&&!$("hrows").children.length)filas()};$("forma").onchange=hl;
+function listas(){for(const[sel,l]of[["prov",db.provs],["area",db.areas]]){const v=$(sel).value;$(sel).innerHTML='<option value="">Elegir…</option>'+l.map(x=>`<option value="${x.id}">${esc(x.nom)}</option>`).join("");$(sel).value=v}}
+function todo(){
+$("provs").innerHTML=db.provs.map(p=>`<tr><td>${esc(p.ruc)}</td><td>${esc(p.nom)}</td><td>${esc(p.con)}<br><small>${esc(p.cor)}</small></td><td class="n">${p.dias} días</td><td>${esc(p.cta)}</td><td><button data-id="${p.id}">Editar</button></td></tr>`).join("");
+$("areas").innerHTML=db.areas.map(a=>`<tr><td>${esc(a.nom)}</td><td>${esc(a.res)}</td><td><button data-id="${a.id}">Editar</button></td></tr>`).join("");
+listas();reqs();ocs();
+document.querySelectorAll("#rows tr").forEach(tr=>{const c=tr.cells[1];c.dataset.i=c.dataset.i??NOM.indexOf(c.textContent);if(c.dataset.i>=0)c.textContent=pn("PRV-00"+(+c.dataset.i+1)).nom})}
+function catalogo(form,tabla,lista,pre,p,campos,titulo){let edit=null;
+const fin=()=>{edit=null;$(form).reset();$(p+"ok").textContent="Registrar "+titulo;$(p+"no").hidden=true};
+$(tabla).onclick=e=>{const b=e.target.closest("button");if(!b)return;const x=db[lista].find(y=>y.id==b.dataset.id);edit=x.id;campos.forEach(k=>$(p+k).value=x[k]);$(p+"ok").textContent="Guardar cambios";$(p+"no").hidden=false;$(form).scrollIntoView({block:"nearest"})};
+$(p+"no").onclick=fin;
+$(form).onsubmit=e=>{e.preventDefault();const d={};campos.forEach(k=>d[k]=$(p+k).value.trim());
+const clave=lista=="provs"?"ruc":"nom",rep=db[lista].find(y=>y.id!=edit&&y[clave].toLowerCase()==d[clave].toLowerCase()),inp=$(p+clave);
+if(!d.nom||rep){inp.setCustomValidity(rep?"Ya está registrado":"Completa este campo");inp.reportValidity();inp.oninput=()=>inp.setCustomValidity("");return}
+if(edit)Object.assign(db[lista].find(y=>y.id==edit),d);else db[lista].push({id:nuevo(db[lista],pre),...d});save();fin();todo()}}
+catalogo("fp","provs","provs","PRV-","p_",["ruc","nom","con","cor","dias","cta"],"proveedor");
+catalogo("fa","areas","areas","AR-","a_",["nom","res"],"área");
+document.querySelectorAll("#bar button").forEach(b=>b.addEventListener("click",todo));
+save();todo();show(location.hash.slice(1));
+const h=window.claude?.hot;
+h?.snapshot(()=>Object.fromEntries(campos.map(k=>[k,$(k).value])));
+h?.ready?.(d=>{campos.forEach(k=>{if(d?.[k])$(k).value=d[k]});hl()});
+</script>
+<script>
+(()=>{
+const est=document.getElementById("estado"),main=document.querySelector("main"),LISTAS=["provs","areas","reqs","ocs","pagos"];
+const valido=d=>d&&LISTAS.every(k=>Array.isArray(d[k]));
+const limpio=t=>JSON.parse(t,(k,v)=>typeof v=="string"?v.replace(/[<>"]/g,""):v);
+let version=0,pendiente=null,enviando=false;
+const fallo=m=>{est.textContent=m;est.className="mal";main.inert=true};
+async function enviar(){
+if(enviando)return;enviando=true;
+while(pendiente){const cuerpo=pendiente;pendiente=null;
+try{const r=await fetch("api/datos",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({version,db:JSON.parse(cuerpo)})});
+const d=await r.json();
+if(!r.ok){pendiente=null;fallo("No se guardó: "+d.error+". Recarga la página.");break}
+version=d.version;if(!pendiente){est.textContent="Guardado en la base de datos";est.className=""}}
+catch(e){pendiente=pendiente||cuerpo;est.textContent="Sin conexión, reintentando…";est.className="mal";await new Promise(ok=>setTimeout(ok,5000))}}
+enviando=false}
+addEventListener("beforeunload",e=>{if(pendiente||enviando){e.preventDefault();e.returnValue=""}});
+main.inert=true;est.textContent="Cargando datos…";
+(async()=>{try{const r=await fetch("api/datos");if(!r.ok)throw 0;const d=await r.json();
+version=d.version;db=d.db;
+save=()=>{est.textContent="Guardando…";pendiente=JSON.stringify(db);enviar()};
+main.inert=false;est.textContent="Conectado a la base de datos";todo()}
+catch(e){fallo("No se pudieron cargar los datos. Recarga la página.")}})();
+document.getElementById("b_exportar").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:"application/json"}));a.download="respaldo_pagos_"+new Date().toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+const f=document.getElementById("f_importar");
+document.getElementById("b_importar").onclick=()=>{if(!main.inert)f.click()};
+f.onchange=async()=>{const x=f.files[0];if(!x)return;
+try{const d=limpio(await x.text());if(!valido(d))throw 0;if(confirm("Se reemplazarán los datos actuales. ¿Continuar?")){db=d;save();todo()}}catch(e){alert("El archivo no es un respaldo válido.")}f.value=""};
+})();
+</script>
+</main></div></body></html>
