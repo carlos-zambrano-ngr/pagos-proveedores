@@ -77,7 +77,27 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </section>
 
 <section id="req" hidden>
-<h2>Nuevo requerimiento</h2>
+<div id="v_lista">
+<h2>Registro de requerimientos</h2>
+<div class="acciones"><button type="button" id="r_nuevo">Registrar</button></div>
+<p id="r_ok_msg" role="status"></p>
+<div class="form">
+<label>Buscar<input type="search" id="x_txt" placeholder="ID, iniciativa, cotización o código"></label>
+<label>Proveedor<select id="x_prov"></select></label>
+<label>Área<select id="x_area"></select></label>
+<label>Tipo<select id="x_tipo"><option value="">Todos</option><option value="Requerimiento">Requerimiento</option><option value="Proyecto">Proyecto</option><option value="Incidencia">Incidencia</option></select></label>
+<label>Cotización desde<input type="date" id="x_desde"></label>
+<label>Cotización hasta<input type="date" id="x_hasta"></label>
+<label>Forma de pago<select id="x_forma"><option value="">Todas</option><option value="Crédito">Crédito</option><option value="Por hitos">Por hitos</option></select></label>
+<label>Moneda<select id="x_mon"><option value="">Todas</option><option value="PEN">PEN</option><option value="USD">USD</option></select></label>
+<label>Estado de OC<select id="x_est"><option value="">Todos</option><option value="Pendiente de crear">Pendiente de crear</option><option value="Parcial">Parcial</option><option value="Completa">Completa</option></select></label>
+<label>&nbsp;<button type="button" id="x_limpiar">Limpiar filtros</button></label>
+</div>
+<p id="x_total" role="status"></p>
+<div class="wrap"><table><thead><tr><th>ID</th><th>Iniciativa</th><th>Área</th><th>Proveedor</th><th>Fecha</th><th>Forma de pago</th><th>Cargo a</th><th class="n">Monto</th><th></th></tr></thead><tbody id="reqs"></tbody></table></div>
+</div>
+<div id="v_form" hidden>
+<h2 id="r_tit">Nuevo requerimiento</h2>
 <form class="form" id="f">
 <fieldset><legend>Requerimiento</legend>
 <label>Tipo<select id="tipo"><option>Requerimiento</option><option>Proyecto</option><option>Incidencia</option></select></label>
@@ -102,10 +122,10 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <label>Asunto del correo (opcional)<input id="correo"></label>
 <label>Fecha del correo (opcional)<input id="fcorreo" type="date"></label>
 </fieldset>
-<div class="acciones"><button type="submit" id="r_ok">Registrar</button> <button type="button" id="r_no" hidden>Cancelar</button></div>
+<div class="acciones"><button type="submit" id="r_ok">Registrar</button> <button type="button" id="r_no">Cancelar</button></div>
 <p id="r_msg" role="alert"></p>
 </form>
-<div class="wrap"><table><thead><tr><th>ID</th><th>Iniciativa</th><th>Área</th><th>Proveedor</th><th>Fecha</th><th>Forma de pago</th><th>Cargo a</th><th class="n">Monto</th><th></th></tr></thead><tbody id="reqs"></tbody></table></div>
+</div>
 </section>
 
 <section id="prv" hidden>
@@ -288,7 +308,14 @@ const money=r=>(r.mon=="USD"?"US$ ":"S/ ")+Number(r.monto).toLocaleString("en-US
 const hoyTxt=()=>new Date().toLocaleDateString("es-PE");
 const estado=o=>!o.sap?"Pendiente de crear":o.envio?"Enviada":"Creada, por enviar";
 let filtro="Todas";
-function reqs(){$("reqs").innerHTML=db.reqs.map(r=>`<tr><td>${r.id}</td><td>${esc(r.ini)}<br><small>${r.tipo} · ${esc(r.cot)}</small><br><small>${esc(txtCorreo(r))}</small></td><td>${esc(an(r.area))}</td><td>${esc(pn(r.prov).nom)}</td><td>${fmt(r.fecha)}</td><td>${r.forma=="Crédito"?"Crédito "+pn(r.prov).dias+" días":r.lista.length+" hitos<br><small>"+(r.modo=="porhito"?"Una OC por hito":"Una OC para todos")+"</small>"}</td><td>${r.imp}: ${esc(r.cod)}</td><td class="n">${money(r)}</td><td><button data-id="${r.id}">Editar</button></td></tr>`).join("")||'<tr><td colspan="9">Todavía no hay requerimientos.</td></tr>'}
+function reqs(){
+for(const[id,l]of[["x_prov",db.provs],["x_area",db.areas]]){const v=$(id).value;$(id).innerHTML='<option value="">Todos</option>'+l.map(x=>`<option value="${x.id}">${esc(x.nom)}</option>`).join("");$(id).value=v}
+const q=id=>$(id).value,t=q("x_txt").trim().toLowerCase();
+const vis=db.reqs.filter(r=>(!q("x_prov")||r.prov==q("x_prov"))&&(!q("x_area")||r.area==q("x_area"))&&(!q("x_tipo")||r.tipo==q("x_tipo"))&&(!q("x_forma")||r.forma==q("x_forma"))&&(!q("x_mon")||r.mon==q("x_mon"))&&(!q("x_est")||avance(r)==q("x_est"))&&(!q("x_desde")||r.fecha>=q("x_desde"))&&(!q("x_hasta")||r.fecha<=q("x_hasta"))&&[r.id,r.ini,r.cot,r.cod,r.correo].join(" ").toLowerCase().includes(t));
+const suma={};vis.forEach(r=>suma[r.mon]=(suma[r.mon]||0)+Number(r.monto));
+$("x_total").textContent=vis.length+" de "+db.reqs.length+" registros"+Object.entries(suma).map(([mon,monto])=>" · "+money({mon,monto})).join("");
+$("reqs").innerHTML=vis.map(r=>`<tr><td>${r.id}</td><td>${esc(r.ini)}<br><small>${r.tipo} · ${esc(r.cot)}</small><br><small>${esc(txtCorreo(r))}</small></td><td>${esc(an(r.area))}</td><td>${esc(pn(r.prov).nom)}</td><td>${fmt(r.fecha)}</td><td>${r.forma=="Crédito"?"Crédito "+pn(r.prov).dias+" días":r.lista.length+" hitos<br><small>"+(r.modo=="porhito"?"Una OC por hito":"Una OC para todos")+"</small>"}</td><td>${r.imp}: ${esc(r.cod)}</td><td class="n">${money(r)}</td><td><button data-id="${r.id}">Editar</button></td></tr>`).join("")||`<tr><td colspan="9">${db.reqs.length?"No hay registros con esos filtros.":"Todavía no hay requerimientos."}</td></tr>`}
+function vista(form){$("v_lista").hidden=form;$("v_form").hidden=!form;if(form)$("r_ok_msg").textContent=""}
 let sel=null;
 db.ocs=db.ocs.filter(o=>o.sap||o.com.length);
 db.pagos=db.pagos||[];
@@ -380,11 +407,16 @@ let editReq=null;
 const leer=()=>[...document.querySelectorAll(".hr")].map(f=>({d:f.children[0].value.trim(),p:+f.children[1].value}));
 function filas(lista){const n=Math.min(12,Math.max(1,parseInt($("nh").value)||1)),ant=lista||leer(),igual=!lista&&ant.length!=n,base=Math.floor(10000/n)/100;
 $("hrows").innerHTML=Array.from({length:n},(_,i)=>{const h=ant[i]||{d:"Hito "+(i+1),p:base},p=igual||!ant[i]?(i==n-1?+(100-base*(n-1)).toFixed(2):base):h.p;return`<div class="hr"><input id="hd${i}" aria-label="Descripción del hito ${i+1}" value="${esc(h.d)}"><input id="hp${i}" aria-label="Porcentaje del hito ${i+1}" type="number" min="0" max="100" step="0.01" value="${p}"></div>`}).join("")}
-function finReq(){editReq=null;$("f").reset();$("hrows").innerHTML="";$("r_msg").textContent="";$("r_ok").textContent="Registrar";$("r_no").hidden=true}
+function finReq(){editReq=null;$("f").reset();$("hrows").innerHTML="";$("r_msg").textContent="";$("r_ok").textContent="Registrar";$("r_tit").textContent="Nuevo requerimiento"}
 $("nh").oninput=()=>filas();
-$("r_no").onclick=()=>{finReq();hl()};
+$("r_no").onclick=()=>{finReq();hl();vista(false)};
+$("r_nuevo").onclick=()=>{if(editReq){finReq();hl()}vista(true)};
+const xs=["x_txt","x_prov","x_area","x_tipo","x_desde","x_hasta","x_forma","x_mon","x_est"];
+xs.forEach(id=>$(id).oninput=()=>reqs());
+$("x_limpiar").onclick=()=>{xs.forEach(id=>$(id).value="");reqs()};
+addEventListener("hashchange",()=>vista(false));
 $("reqs").onclick=e=>{const b=e.target.closest("button");if(!b)return;finReq();const r=db.reqs.find(x=>x.id==b.dataset.id);editReq=r.id;campos.forEach(k=>$(k).value=r[k]);
-if(r.forma=="Por hitos"){$("nh").value=r.lista.length;$("modo").value=r.modo;filas(r.lista)}hl();$("r_ok").textContent="Guardar "+r.id;$("r_no").hidden=false;$("f").scrollIntoView({block:"nearest"})};
+if(r.forma=="Por hitos"){$("nh").value=r.lista.length;$("modo").value=r.modo;filas(r.lista)}hl();$("r_ok").textContent="Guardar "+r.id;$("r_tit").textContent="Editar "+r.id;vista(true);scrollTo(0,0)};
 $("f").onsubmit=e=>{e.preventDefault();const r={id:editReq||nuevo(db.reqs,"REQ-")};campos.forEach(k=>r[k]=$(k).value.trim());
 const porh=r.forma=="Por hitos";r.lista=porh?leer():[];r.modo=porh?$("modo").value:"unica";
 if(porh&&(r.lista.some(h=>!h.d||!(h.p>0))||Math.abs(r.lista.reduce((t,h)=>t+h.p,0)-100)>.001)){$("r_msg").textContent="Cada hito necesita descripción y porcentaje, y los porcentajes deben sumar 100.";return}
@@ -392,7 +424,7 @@ const quiero=r.modo=="porhito"?r.lista.map((_,i)=>i):[null],hay=db.ocs.filter(o=
 const lleno=o=>o.sap||o.com.length||db.pagos.some(g=>g.oc==o.id),fuera=hay.filter(o=>!quiero.includes(o.hito??null)&&lleno(o)),dest=hay.find(o=>(o.hito??null)===quiero[0]);
 if(fuera.length==1&&!(dest&&lleno(dest))){if(dest)hay.splice(hay.indexOf(dest),1);fuera[0].hito=quiero[0]}else if(fuera.length){$("r_msg").textContent="No se puede cambiar: se quitaría una OC que ya tiene código SAP o comentarios.";return}
 db.ocs=db.ocs.filter(o=>o.req!=r.id).concat(hay.filter(o=>quiero.includes(o.hito??null)));
-const i=db.reqs.findIndex(x=>x.id==r.id);if(i<0)db.reqs.push(r);else db.reqs[i]=r;save();finReq();hl();reqs();ocs()};
+const i=db.reqs.findIndex(x=>x.id==r.id);if(i<0)db.reqs.push(r);else db.reqs[i]=r;save();finReq();hl();reqs();ocs();vista(false);$("r_ok_msg").textContent="Se guardó "+r.id;scrollTo(0,0)};
 const ico={reg:'<path d="M6 2h9l4 4v16H6zM9 11h7M9 15h7"/>',oc:'<path d="M3 4h3l2 11h10l2-8H7M9 20h.01M17 20h.01"/>',pag:'<path d="M3 6h18v12H3zM3 10h18M7 15h4"/>',mon:'<path d="M4 3v18h17M9 17v-5M13 17V8M17 17v-8"/>',mae:'<path d="M4 9l2-5h12l2 5zM5 10v10h14V10M10 20v-5h4v5"/>',dat:'<path d="M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"/>'};
 const menu=[["reg","Registro",[["req","Requerimientos"]]],["oc","Órdenes de compra",[["ocs","Órdenes de compra"]]],["pag","Pagos por OC",[["pagoc","Pagos por OC"]]],["mon","Monitoreo de pagos",[["moni","Monitoreo de pagos"]]],["mae","Maestro",[["prv","Proveedores"],["ars","Áreas"]]],["dat","Datos",[["bd","Base de datos"],["flujo","Flujo y reglas"]]]];
 const tabs=menu.flatMap(g=>g[2]);
